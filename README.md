@@ -25,6 +25,10 @@ If you want to ensure long term, cross platform reproducibility: follow the **Da
 
 - The **`/Light Calibration`** folder contains annual light calibration data that can be used for creating light spectrum curve visualization and file download, which is essential for long term reproducibility.
 
+In **Light Tools**, enable a reference CSV for every channel in the mix to calculate **R:FR**, the ratio of integrated red to far-red photon flux. Click **Narrow** (655–665 / 725–735 nm, default) or **Broad** (600–700 / 700–800 nm) to fill both intervals, or edit them manually. The result appears below total PPFD to two decimal places.
+
+For reference CSVs ending at 799.9 nm, including the supplied Helios files, R:FR integration assumes zero spectral photon flux density at 800 nm and interpolates linearly over the final 0.1 nm.
+
 ## Exports
 
 ### Protocol matching exports

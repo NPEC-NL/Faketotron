@@ -52,13 +52,32 @@ Auto range check and wrapping will be done when performing cross-group pasting: 
 
 ## Light Tools
 
-You can switch to Light Tools tab to calculate the **machine setpoint (%) to standard unit (μE/m²/s/nm)**.
+Use **Light Tools** to estimate PPFD (μE/m²/s) from channel setpoints (%) and plot spectral photon flux density (μE/m²/s/nm) using calibration CSVs.
 
-For chambers that has 2 shelves, we calculate the leakge from high to low base on the high shelf settings. ![Leakage](3.gif)
+For two-shelf chambers, the effective lower-shelf intensity includes light from the upper shelf. Choose the preset and shelf first. Switching either clears the current mix and its CSVs.
 
-You can add the measurement files from `/Light Calibrations` to visualize the light curves by each channel. ![Visualization per channel](4.gif).
+![Lower-shelf intensity calculation](3.gif)
 
-In v2.1.1 and higher, you can downlaod the synthetic light curve (i.e. the current visualization) with the Download light curve beside the Add CSV button.
+1. Select a channel, click **+ Add to mix**, and set its intensity.
+2. With that channel selected, click **Add CSV** and choose the matching file from [Light Calibrations](../Light%20Calibrations/). Keep the checkbox beside the filename selected.
+3. Repeat for each channel. The chart shows individual spectra and their sum. Click **Download light curve** to save the combined spectrum as a CSV.
+
+![Visualization per channel](4.gif)
+
+### Red to far-red ratio (R:FR)
+
+Starting in v2.2.1, the **R:FR** row below **Total PPFD based on built in A/b** becomes active when every channel in the mix has an enabled calibration CSV. Faketotron sums the photon flux across channels in each band, then divides the red total by the far-red total. The result is shown to two decimal places.
+
+Click a preset to fill both intervals, or edit the four wavelength limits directly. The chart shades R in light red and FR in light purple. The shading follows the selected intervals, and the ratio updates as you change intervals or channel intensities.
+
+| Preset | Red (R) | Far-red (FR) |
+| --- | --- | --- |
+| **Narrow** (default) | 655–665 nm | 725–735 nm |
+| **Broad** | 600–700 nm | 700–800 nm |
+
+If the result shows **—**, check that every active channel has an enabled CSV covering both intervals, each interval has two distinct limits, and the integrated FR flux is positive.
+
+For CSVs ending at **799.9 nm**, including the supplied Helios files, the R:FR calculation assumes zero spectral photon flux density at **800 nm** and interpolates linearly over the last 0.1 nm. You can use **Broad** directly with these files.
 
 
 ## Metadata Tab

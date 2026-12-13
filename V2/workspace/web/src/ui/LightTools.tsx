@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer } from "recharts";
+import { LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, ReferenceArea, ResponsiveContainer } from "recharts";
 
 // ===== Types =====
 type SpectrumPoint = { wavelength: number; A: number; b: number };
@@ -146,6 +146,61 @@ function sumSpectraPerChannel(channelSets: { sets: SpectrumSet[]; pct: number }[
   return Array.from(map.entries())
     .sort((a, b) => a[0] - b[0])
     .map(([wavelength, value]) => ({ wavelength, value }));
+}
+
+type WavelengthBand = [number, number];
+
+const ratioPresets: { name: string; red: WavelengthBand; farRed: WavelengthBand }[] = [
+  { name: "Narrow", red: [655, 665], farRed: [725, 735] },
+  { name: "Broad", red: [600, 700], farRed: [700, 800] },
+];
+
+function integrateBand(points: SpectrumPoint[], pct: number, band: WavelengthBand) {
+  const start = Math.min(...band);
+  const end = Math.max(...band);
+  if (!(start < end) || points.length < 2 || start < points[0].wavelength) return NaN;
+  const lastNm = points[points.length - 1].wavelength;
+  if (end > lastNm) {
+    if (lastNm !== 799.9 || end > 800) return NaN;
+    // Helios CSVs stop at 799.9 nm. Add a zero-flux endpoint only for this integral.
+    points = points.concat({ wavelength: 800, A: 0, b: 0 });
+  }
+
+  let area = 0;
+  for (let i = 1; i < points.length; i++) {
+    const left = points[i - 1], right = points[i];
+    const lo = Math.max(start, left.wavelength), hi = Math.min(end, right.wavelength);
+    if (lo >= hi) continue;
+    // Clip each trapezoid to the band, interpolating at its two edges.
+    const y0 = left.A * pct + left.b, y1 = right.A * pct + right.b;
+    const slope = (y1 - y0) / (right.wavelength - left.wavelength);
+    const atLo = y0 + slope * (lo - left.wavelength);
+    const atHi = y0 + slope * (hi - left.wavelength);
+    area += (atLo + atHi) / 2 * (hi - lo);
+  }
+  return area;
+}
+
+function BandInputs({ label, band, onChange }: {
+  label: string;
+  band: WavelengthBand;
+  onChange: (band: WavelengthBand) => void;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <span>{label}</span>
+      <input type="number" step="any" aria-label={`${label} start (nm)`}
+        value={Number.isFinite(band[0]) ? band[0] : ""}
+        onChange={e => onChange([e.target.valueAsNumber, band[1]])}
+        className="w-20 border rounded p-1 text-sm" />
+      <span>–</span>
+      <input type="number" step="any" aria-label={`${label} end (nm)`}
+        value={Number.isFinite(band[1]) ? band[1] : ""}
+        onChange={e => onChange([band[0], e.target.valueAsNumber])}
+        className="w-20 border rounded p-1 text-sm" />
+      <span>nm</span>
+    </div>
+  );
 }
 
 // New: Download
@@ -474,6 +529,24 @@ export default function LightTools() {
   const [nmMax, setNmMax] = useState<number>(700);
   const parIntegrated = useMemo(() => integrateRange(combinedData, Math.min(nmMin, nmMax), Math.max(nmMin, nmMax)), [combinedData, nmMin, nmMax]);
 
+  const [redBand, setRedBand] = useState(ratioPresets[0].red);
+  const [farRedBand, setFarRedBand] = useState(ratioPresets[0].farRed);
+  const hasMixSpectra = perChannelSets.length > 0 &&
+    perChannelSets.every(({ sets }) => sets.some(set => set.enabled && set.points.length >= 2));
+  const redFarRed = useMemo(() => {
+    if (!hasMixSpectra) return null;
+    let red = 0, farRed = 0;
+    for (const { sets, pct } of perChannelSets) {
+      for (const set of sets) {
+        if (!set.enabled) continue;
+        red += integrateBand(set.points, pct, redBand);
+        farRed += integrateBand(set.points, pct, farRedBand);
+      }
+    }
+    const ratio = red / farRed;
+    return farRed > 0 && Number.isFinite(ratio) ? ratio : null;
+  }, [hasMixSpectra, perChannelSets, redBand, farRedBand]);
+
   const domainMin = combinedData.length ? combinedData[0].wavelength : 380;
   const domainMax = combinedData.length ? combinedData[combinedData.length - 1].wavelength : 780;
 
@@ -765,7 +838,7 @@ export default function LightTools() {
             ))}
 
             {/* Integration controls */}
-            <div className="flex flex-wrap items-center gap-3 text-sm">
+            <div className="w-full flex flex-wrap items-center gap-3 text-sm">
               <div>
                 Total PPFD based on built in A/b ≈ <b>{totalPPFD.toFixed(2)}.</b>
               </div>
@@ -780,6 +853,25 @@ export default function LightTools() {
                 PAR (based on csv) {Math.min(nmMin, nmMax)}–{Math.max(nmMin, nmMax)} nm (∫ φ(λ) dλ): <b>{parIntegrated.toFixed(2)}</b> μE/m²/s
               </div>
             </div>
+
+            <fieldset disabled={!hasMixSpectra} aria-label="Red to far-red ratio"
+              className="w-full flex flex-wrap items-center gap-3 text-sm">
+              <span>R:FR ≈ <b>{redFarRed?.toFixed(2) ?? "—"}</b></span>
+              <BandInputs label="R" band={redBand} onChange={setRedBand} />
+              <BandInputs label="FR" band={farRedBand} onChange={setFarRedBand} />
+              {ratioPresets.map(({ name, red, farRed }) => (
+                <button key={name} type="button"
+                  className="border rounded px-2 py-1 text-xs enabled:hover:bg-slate-100 disabled:opacity-50"
+                  onClick={() => {
+                    setRedBand(red);
+                    setFarRedBand(farRed);
+                  }}>
+                  {name} {red.join("–")} / {farRed.join("–")} nm
+                </button>
+              ))}
+              {!hasMixSpectra && <span className="text-xs text-slate-500">Attach and enable a reference CSV for every active channel.</span>}
+              {hasMixSpectra && redFarRed === null && <span className="text-xs text-slate-500">Both intervals need spectral coverage and the FR integral must be positive.</span>}
+            </fieldset>
 
             {/* Chart */}
             <div className="h-72 w-full">
@@ -796,6 +888,16 @@ export default function LightTools() {
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="wavelength" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v) => `${v} nm`} allowDecimals />
                   <YAxis domain={[0, 3.6]} tickFormatter={(v) => `${v}`} label={{ value: "μE/m²/s/nm", angle: -90, position: "insideLeft" }} />
+                  {hasMixSpectra && [
+                    { name: "R", band: redBand, color: "#ef4444" },
+                    { name: "FR", band: farRedBand, color: "#9333ea" },
+                  ].map(({ name, band, color }) => {
+                    const x1 = Math.max(domainMin, Math.min(...band));
+                    const x2 = Math.min(domainMax, Math.max(...band));
+                    return x1 < x2 && (
+                      <ReferenceArea key={name} x1={x1} x2={x2} fill={color} fillOpacity={0.12} stroke="none" />
+                    );
+                  })}
                   <Tooltip formatter={(v: any) => [`${(v as number).toFixed(3)} μE/m²/s/nm`, "Value"]} labelFormatter={(l) => `${l} nm`} />
 
                   {/* Per-channel dashed sums */}
