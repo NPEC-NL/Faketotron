@@ -70,10 +70,10 @@ const DEFAULT_PRESETS: Preset[] = [
     shelves: {
       single: {
         channels: {
-          // Updated A/b from your latest file
-          coolWhite: { A: 5.23046437365005, b: 10.034218074216131 },
-          deepRed: { A: 0.4498239934475001, b: 0.30144158965002354 },
-          farRed: { A: 0.7595520201830003, b: 2.293794068060037 },
+          // Helios, December 2026. See Light Calibrations/README.md for integration bands.
+          coolWhite: { A: 4.905616903816495, b: 9.639416832687841 },
+          deepRed: { A: 0.4153344455650002, b: 1.0382294575000148 },
+          farRed: { A: 0.7306284402100003, b: 2.3823871512500236 },
         },
       },
     },
